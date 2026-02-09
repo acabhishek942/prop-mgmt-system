@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  # 1. The Database Service
+  db:
+    image: postgres:15-alpine
+    container_name: pms_db
+    restart: always
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_DB=${POSTGRES_DB:-pms_db}
+    ports:
+      - "5432:5432" # Expose for local tools (DBeaver/pgAdmin)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Persist data even if container stops
+
+  # 2. Redis Service (For caching and background tasks)
+  redis:
+    image: redis:alpine
+    container_name: pms_redis
+    restart: always
+    ports:
+      - "6379:6379"
+
+  # 3. The FastAPI Backend Service
+  backend:
+    build: .
+    container_name: pms_backend
+    restart: always
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override DB URL to use the container name "db" instead of "localhost"
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-pms_db}
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      # Mount source code for live reloading during development
+      - ./app:/app/app
+      - ./alembic:/app/alembic
+      - ./alembic.ini:/app/alembic.ini
+
+volumes:
+  postgres_data:
